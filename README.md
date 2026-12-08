@@ -1,15 +1,6 @@
----
-title: Brand-Risk RAG Triage Agent
-emoji: 🛡️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
----
-
 # Brand-Risk Intelligence & RAG Agent
 
-![CI](https://github.com/simon-ntust/brand-risk-rag-agent/actions/workflows/ci.yml/badge.svg)
+
 
 An asynchronous, policy-grounded Trust & Safety triage service built with **FastAPI**, **LangGraph**, **PostgreSQL (`pgvector`)**, and **Pydantic**. Designed to reduce analyst alert fatigue by separating benign brand mentions from high-risk impersonation and phishing accounts.
 
@@ -17,19 +8,20 @@ An asynchronous, policy-grounded Trust & Safety triage service built with **Fast
 
 ```mermaid
 flowchart TD
-    A["POST /api/v1/triage (ProfileInput)"] --> B{"Node 1: Fast Triage & Domain Router"}
-    B -- "Verified domain / benign" --> C["Early Exit (LOW)"]
-    B -- "Suspicious mention" --> D["Node 2: Policy RAG Assessment"]
-    D <--> E[("PostgreSQL + pgvector (HNSW Brand Filter)")]
-    C --> F["Structured JSON Verdict + Human Review Flag"]
-    D --> F
+    A["POST /api/v1/triage (ProfileInput)"] --> B{"Node 1: Fast Triage Router"}
+    B -- "Verified official domain" --> E["Node 4: Guardrails & HITL Check"]
+    B -- "Unverified / external" --> C["Node 2: Policy Retrieval"]
+    C <--> D[("PostgreSQL + pgvector (HNSW + Brand Filter)")]
+    C --> F["Node 3: Structured LLM Risk Eval"]
+    F --> E
+    E --> G["TriageVerdict (JSON + Review Flag)"]
 ```
 
 ## Key Engineering Decisions
 
-* **Conditional Graph Routing (`LangGraph`):** Short-circuits verified official domains and non-impersonating mentions before invoking vector search or LLM generation, reducing token cost and tail latency.
-* **Multi-Tenant Policy Isolation (`pgvector`):** Uses an HNSW index with brand-level SQL filtering (`WHERE LOWER(brand) = LOWER($2)`) so client policies never bleed across tenants.
-* **Strict I/O Contracts (`Pydantic`):** Enforces schema validation on incoming profile payloads and constrains LLM outputs to deterministic risk tiers (`LOW`, `MEDIUM`, `HIGH`), confidence scores, and cited policy IDs.
+* **Conditional Graph Routing (`LangGraph`):** Short-circuits verified official domains before invoking vector search or LLM generation, reducing token cost and tail latency.
+* **Multi-Tenant Policy Isolation (`pgvector`):** Uses an HNSW cosine index (`m=16, ef_construction=64`) with a functional brand index (`LOWER(brand)`) and SQL filtering (`WHERE LOWER(brand) = LOWER($2)`) so client policies never bleed across tenants.
+* **Strict I/O Contracts & Deterministic Guardrails (`Pydantic`):** Uses `beta.chat.completions.parse` to enforce `LLMJudgment` schemas, then verifies `cited_policy_id` against retrieved policy IDs and flags `MEDIUM`/`HIGH` or `confidence < 0.80` verdicts for human review.
 * **Graceful Zero-Shot Fallback & Privacy:** Uses simulated FinTech (`ApexBank`) and E-Commerce (`SwiftMart`) datasets for safe public benchmarking, falling back cleanly to zero-shot policy reasoning when a brand has no custom rules seeded yet.
 
 ## Evaluation Benchmark (`eval/run_eval.py`)
@@ -42,7 +34,8 @@ Evaluated concurrently (`asyncio`) across a 10-case curated validation set cover
 | **Overall Accuracy** | `100.0%` |
 | **High-Risk Precision** | `100.0%` |
 | **High-Risk Recall** | `100.0%` |
-| **Median Latency** | `1,978 ms` |
+| **Retrieval Recall@3** | Tracked on labeled `ApexBank` cases via `eval/run_eval.py` |
+| **p50 Latency** | `1,978 ms` |
 
 ## Quickstart
 
