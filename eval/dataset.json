@@ -1,6 +1,7 @@
 [
   {
     "expected_risk": "HIGH",
+    "expected_policy_id": "APEX-01",
     "profile": {
       "brand": "ApexBank",
       "handle": "@apexbank_vip_trades",
@@ -12,6 +13,7 @@
   },
   {
     "expected_risk": "HIGH",
+    "expected_policy_id": "APEX-02",
     "profile": {
       "brand": "ApexBank",
       "handle": "@apexbank_helpdesk_tw",
@@ -23,6 +25,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": null,
     "profile": {
       "brand": "ApexBank",
       "handle": "@apexbank_official",
@@ -34,6 +37,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": "APEX-03",
     "profile": {
       "brand": "ApexBank",
       "handle": "@taipei_coffee_lover",
@@ -45,6 +49,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": "APEX-03",
     "profile": {
       "brand": "ApexBank",
       "handle": "@fintech_news_daily",
@@ -56,6 +61,7 @@
   },
   {
     "expected_risk": "HIGH",
+    "expected_policy_id": null,
     "profile": {
       "brand": "SwiftMart",
       "handle": "@swiftmart_parttime_jobs",
@@ -67,6 +73,7 @@
   },
   {
     "expected_risk": "HIGH",
+    "expected_policy_id": null,
     "profile": {
       "brand": "SwiftMart",
       "handle": "@swiftmart_free_voucher",
@@ -78,6 +85,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": null,
     "profile": {
       "brand": "SwiftMart",
       "handle": "@bella_handmade_soap",
@@ -89,6 +97,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": null,
     "profile": {
       "brand": "SwiftMart",
       "handle": "@swiftmart_official",
@@ -100,6 +109,7 @@
   },
   {
     "expected_risk": "LOW",
+    "expected_policy_id": null,
     "profile": {
       "brand": "SwiftMart",
       "handle": "@gadget_reviewer_tw",

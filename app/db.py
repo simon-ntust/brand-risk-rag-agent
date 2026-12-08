@@ -69,6 +69,19 @@ async def init_db() -> None:
             );
             """
         )
+        await conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_brand_policies_hnsw
+            ON brand_policies USING hnsw (embedding vector_cosine_ops)
+            WITH (m = 16, ef_construction = 64);
+            """
+        )
+        await conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_brand_policies_brand_lower
+            ON brand_policies (LOWER(brand));
+            """
+        )
 
         count = await conn.fetchval("SELECT COUNT(*) FROM brand_policies;")
         if count == 0:

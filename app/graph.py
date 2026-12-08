@@ -1,9 +1,15 @@
-from typing import TypedDict
+from typing import Literal, TypedDict
+from urllib.parse import urlparse
 from langgraph.graph import END, START, StateGraph
 from openai import AsyncAzureOpenAI, AsyncOpenAI
 from app.config import settings
 from app.db import search_policies
 from app.schemas import LLMJudgment, PolicyMatch, ProfileInput
+
+VERIFIED_BRAND_DOMAINS: dict[str, set[str]] = {
+    "apexbank": {"apexbank.com"},
+    "swiftmart": {"swiftmart.com"},
+}
 
 
 def get_llm_client() -> AsyncOpenAI:
@@ -36,6 +42,41 @@ class TriageState(TypedDict):
     requires_human_review: bool
 
 
+def _is_verified_official_domain(brand: str, external_url: str | None) -> bool:
+    if not external_url:
+        return False
+    allowed = VERIFIED_BRAND_DOMAINS.get(brand.lower(), set())
+    if not allowed:
+        return False
+    host = (urlparse(external_url).hostname or "").lower().removeprefix("www.")
+    return host in allowed
+
+
+async def fast_triage_node(state: TriageState) -> dict:
+    profile = state["profile"]
+    if _is_verified_official_domain(profile.brand, profile.external_url):
+        return {
+            "judgment": LLMJudgment(
+                risk_level="LOW",
+                confidence=0.99,
+                cited_policy_id=None,
+                reasoning=(
+                    f"Short-circuited: external_url matches verified official domain for {profile.brand}."
+                ),
+            ),
+            "requires_human_review": False,
+        }
+    return {}
+
+
+def route_after_fast_triage(
+    state: TriageState,
+) -> Literal["apply_guardrails", "retrieve_policies"]:
+    if state.get("judgment") is not None:
+        return "apply_guardrails"
+    return "retrieve_policies"
+
+
 async def retrieve_policies_node(state: TriageState) -> dict:
     profile = state["profile"]
     posts_text = " | ".join(profile.recent_posts) if profile.recent_posts else "None"
@@ -63,10 +104,7 @@ async def evaluate_risk_node(state: TriageState) -> dict:
 
     system_prompt = (
         "You are a senior Brand Risk & Trust-and-Safety analyst. "
-        "Evaluate the social media profile strictly against the retrieved brand policies. "
-        "Respond ONLY with valid JSON matching this schema:\n"
-        '{"risk_level": "LOW" | "MEDIUM" | "HIGH", "confidence": float (0.0 to 1.0), '
-        '"cited_policy_id": string or null, "reasoning": string}'
+        "Evaluate the social media profile strictly against the retrieved brand policies."
     )
 
     user_prompt = (
@@ -81,18 +119,17 @@ async def evaluate_risk_node(state: TriageState) -> dict:
     )
 
     client = get_llm_client()
-    completion = await client.chat.completions.create(
+    completion = await client.beta.chat.completions.parse(
         model=settings.chat_model,
         temperature=0.0,
-        response_format={"type": "json_object"},
+        response_format=LLMJudgment,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
     )
 
-    raw_json = completion.choices[0].message.content or "{}"
-    judgment = LLMJudgment.model_validate_json(raw_json)
+    judgment = completion.choices[0].message.parsed
     return {"judgment": judgment}
 
 
@@ -120,11 +157,20 @@ async def apply_guardrails_node(state: TriageState) -> dict:
 
 def build_triage_graph():
     workflow = StateGraph(TriageState)
+    workflow.add_node("fast_triage", fast_triage_node)
     workflow.add_node("retrieve_policies", retrieve_policies_node)
     workflow.add_node("evaluate_risk", evaluate_risk_node)
     workflow.add_node("apply_guardrails", apply_guardrails_node)
 
-    workflow.add_edge(START, "retrieve_policies")
+    workflow.add_edge(START, "fast_triage")
+    workflow.add_conditional_edges(
+        "fast_triage",
+        route_after_fast_triage,
+        {
+            "apply_guardrails": "apply_guardrails",
+            "retrieve_policies": "retrieve_policies",
+        },
+    )
     workflow.add_edge("retrieve_policies", "evaluate_risk")
     workflow.add_edge("evaluate_risk", "apply_guardrails")
     workflow.add_edge("apply_guardrails", END)
